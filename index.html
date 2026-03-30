@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PDF Studio Pro | Editor Visual</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Sortable/1.15.0/Sortable.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        
+        .page-card {
+            cursor: grab;
+            transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+        .page-card:active { cursor: grabbing; }
+        .page-card:hover { transform: translateY(-2px); }
+        
+        .sortable-ghost {
+            opacity: 0.1;
+            transform: scale(0.95);
+            filter: grayscale(1);
+        }
+
+        .drop-zone {
+            transition: all 0.3s ease;
+            background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='16' ry='16' stroke='%23CBD5E1FF' stroke-width='2' stroke-dasharray='8%2c 12' stroke-dashoffset='0' stroke-linecap='square'/%3e%3c/svg%3e");
+            border-radius: 16px;
+        }
+        .drop-zone.dragover {
+            background-image: url("data:image/svg+xml,%3csvg width='100%25' height='100%25' xmlns='http://www.w3.org/2000/svg'%3e%3crect width='100%25' height='100%25' fill='none' rx='16' ry='16' stroke='%236366F1FF' stroke-width='2' stroke-dasharray='8%2c 12' stroke-dashoffset='0' stroke-linecap='square'/%3e%3c/svg%3e");
+            background-color: #f5f7ff;
+        }
+
+        .page-number-bg {
+            font-size: 5rem;
+            line-height: 1;
+            user-select: none;
+            color: rgba(0,0,0,0.03);
+        }
+
+        @keyframes pulse-soft {
+            0%, 100% { opacity: 1; }
+            50% { opacity: 0.7; }
+        }
+        .animate-pulse-soft { animation: pulse-soft 2s infinite; }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen text-slate-900">
+
+    <!-- Barra de Navegação -->
+    <nav class="sticky top-0 z-40 w-full border-b border-slate-200 bg-white/80 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 h-16 flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 bg-indigo-600 rounded-lg flex items-center justify-center shadow-lg shadow-indigo-100">
+                    <svg class="w-5 h-5 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                </div>
+                <span class="text-md font-extrabold tracking-tight text-slate-800">PDF STUDIO <span class="text-indigo-600">PRO</span></span>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <button id="clearBtn" class="hidden px-4 py-2 text-xs font-bold text-slate-400 hover:text-slate-600 transition-colors">
+                    Limpar Tudo
+                </button>
+                <button id="mergeBtn" class="hidden px-5 py-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full text-xs font-bold shadow-lg shadow-indigo-100 transition-all active:scale-95 flex items-center gap-2 group">
+                    <span id="btnText">Exportar PDF</span>
+                    <svg class="w-3.5 h-3.5 transition-transform group-hover:translate-x-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
+                    <div id="loader" class="hidden animate-spin h-3.5 w-3.5 border-2 border-white border-t-transparent rounded-full"></div>
+                </button>
+            </div>
+        </div>
+    </nav>
+
+    <div class="max-w-7xl mx-auto py-6 px-4">
+        <main class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            
+            <!-- Sidebar -->
+            <aside class="lg:col-span-3 space-y-4">
+                <div id="dropZone" class="drop-zone bg-white p-6 text-center cursor-pointer group hover:bg-slate-50 transition-all">
+                    <input type="file" id="fileInput" multiple accept=".pdf" class="hidden">
+                    <div class="w-12 h-12 bg-indigo-50 rounded-xl flex items-center justify-center mx-auto mb-3 group-hover:scale-110 transition-transform">
+                        <svg class="w-6 h-6 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                    </div>
+                    <p class="text-xs font-bold text-slate-700 uppercase tracking-wide">Importar Ficheiros</p>
+                </div>
+
+                <div id="summaryCard" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+                    <h3 class="text-[10px] font-black uppercase text-slate-400 tracking-widest">Estado do Projeto</h3>
+                    <div class="space-y-2">
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-slate-500">Páginas Selecionadas</span>
+                            <span id="statPageCount" class="font-bold text-indigo-600">0</span>
+                        </div>
+                        <div class="flex justify-between items-center text-xs">
+                            <span class="text-slate-500">Ficheiros Carregados</span>
+                            <span id="statFileCount" class="font-bold text-slate-800">0</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-slate-800 rounded-2xl p-4 text-white">
+                    <p class="text-[11px] leading-relaxed opacity-70 italic">
+                        As miniaturas e o processamento ocorrem apenas no seu computador. Os seus dados estão seguros.
+                    </p>
+                </div>
+            </aside>
+
+            <!-- Área de Trabalho -->
+            <section class="lg:col-span-9">
+                <div id="emptyState" class="bg-white border border-slate-200 rounded-[24px] h-80 flex flex-col items-center justify-center text-slate-300 shadow-sm">
+                    <svg class="w-12 h-12 mb-4 opacity-20" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-width="1.5" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                    <p class="text-slate-500 font-semibold">Arraste os seus ficheiros para aqui</p>
+                </div>
+
+                <div id="workspace" class="hidden">
+                    <div class="mb-4 flex items-center justify-between px-1">
+                        <h2 class="text-sm font-black text-slate-800 uppercase tracking-widest flex items-center gap-2">
+                            Sequência de Páginas
+                            <span class="h-1.5 w-1.5 rounded-full bg-indigo-500 animate-pulse-soft"></span>
+                        </h2>
+                    </div>
+                    
+                    <!-- Grid compacta: 5 colunas em ecrãs LG -->
+                    <div id="pageGrid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3 pb-12">
+                        <!-- Conteúdo dinâmico -->
+                    </div>
+                </div>
+            </section>
+        </main>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="statusMsg" class="fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-xs font-bold hidden z-50 transition-all duration-300"></div>
+
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+        const pageGrid = document.getElementById('pageGrid');
+        const workspace = document.getElementById('workspace');
+        const emptyState = document.getElementById('emptyState');
+        const mergeBtn = document.getElementById('mergeBtn');
+        const clearBtn = document.getElementById('clearBtn');
+        const statPageCount = document.getElementById('statPageCount');
+        const statFileCount = document.getElementById('statFileCount');
+        const statusMsg = document.getElementById('statusMsg');
+
+        let pageSequence = [];
+        let sourceFilesCount = 0;
+
+        const sortable = new Sortable(pageGrid, {
+            animation: 250,
+            ghostClass: 'sortable-ghost',
+            onEnd: function() {
+                const newOrder = [];
+                pageGrid.querySelectorAll('.page-card').forEach(card => {
+                    const id = card.getAttribute('data-id');
+                    const pageObj = pageSequence.find(p => p.id === id);
+                    if (pageObj) newOrder.push(pageObj);
+                });
+                pageSequence = newOrder;
+                updateStats();
+            }
+        });
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        dropZone.addEventListener('dragover', (e) => { e.preventDefault(); dropZone.classList.add('dragover'); });
+        dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+        dropZone.addEventListener('drop', (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('dragover');
+            processFiles(e.dataTransfer.files);
+        });
+        fileInput.addEventListener('change', (e) => processFiles(e.target.files));
+
+        async function processFiles(files) {
+            const pdfs = Array.from(files).filter(f => f.type === 'application/pdf');
+            if (pdfs.length === 0) return;
+
+            showToast('A processar páginas...', 'bg-indigo-600 text-white');
+            sourceFilesCount += pdfs.length;
+
+            for (const file of pdfs) {
+                try {
+                    const arrayBuffer = await file.arrayBuffer();
+                    
+                    // IMPORTANTE: .slice(0) cria uma cópia do buffer para que o original não seja deturpado pelo PDF.js worker
+                    const loadingTask = pdfjsLib.getDocument({ data: arrayBuffer.slice(0) });
+                    const pdfDoc = await loadingTask.promise;
+                    const count = pdfDoc.numPages;
+
+                    for (let i = 1; i <= count; i++) {
+                        const thumbDataUrl = await generateThumbnail(pdfDoc, i);
+                        pageSequence.push({
+                            id: Math.random().toString(36).substr(2, 9),
+                            fileName: file.name,
+                            pageIndex: i - 1,
+                            thumbnail: thumbDataUrl,
+                            sourcePdfBytes: arrayBuffer // Guardamos o original
+                        });
+                    }
+                } catch (err) {
+                    console.error(err);
+                    showToast(`Erro no ficheiro: ${file.name}`, 'bg-rose-500 text-white');
+                }
+            }
+            renderGrid();
+        }
+
+        async function generateThumbnail(pdfDoc, pageNum) {
+            const page = await pdfDoc.getPage(pageNum);
+            const viewport = page.getViewport({ scale: 0.5 }); 
+            const canvas = document.createElement('canvas');
+            const context = canvas.getContext('2d');
+            canvas.height = viewport.height;
+            canvas.width = viewport.width;
+            await page.render({ canvasContext: context, viewport: viewport }).promise;
+            return canvas.toDataURL('image/jpeg', 0.8);
+        }
+
+        function renderGrid() {
+            if (pageSequence.length > 0) {
+                emptyState.classList.add('hidden');
+                workspace.classList.remove('hidden');
+                mergeBtn.classList.remove('hidden');
+                clearBtn.classList.remove('hidden');
+            } else {
+                emptyState.classList.remove('hidden');
+                workspace.classList.add('hidden');
+                mergeBtn.classList.add('hidden');
+                clearBtn.classList.add('hidden');
+                sourceFilesCount = 0;
+            }
+
+            pageGrid.innerHTML = '';
+            pageSequence.forEach((pageObj) => {
+                const card = document.createElement('div');
+                card.className = 'page-card group bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm hover:shadow-xl hover:border-indigo-400 relative';
+                card.setAttribute('data-id', pageObj.id);
+                
+                card.innerHTML = `
+                    <div class="relative aspect-[3/4] bg-slate-50 flex items-center justify-center overflow-hidden border-b border-slate-100">
+                        <img src="${pageObj.thumbnail}" class="w-full h-full object-contain" alt="Pág ${pageObj.pageIndex + 1}">
+                        
+                        <div class="absolute inset-0 flex items-center justify-center pointer-events-none group-hover:scale-110 transition-transform duration-500">
+                            <span class="page-number-bg font-black italic tracking-tighter">${pageObj.pageIndex + 1}</span>
+                        </div>
+
+                        <button onclick="removePage('${pageObj.id}')" class="absolute top-2 right-2 bg-white/90 hover:bg-rose-500 hover:text-white p-1.5 rounded-lg shadow-sm text-slate-400 transition-all z-10 opacity-0 group-hover:opacity-100">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M6 18L18 6M6 6l12 12" /></svg>
+                        </button>
+                        
+                        <div class="absolute bottom-2 left-2 right-2 bg-white/80 backdrop-blur-sm px-2 py-1 rounded border border-white/50 opacity-0 group-hover:opacity-100 transition-opacity">
+                             <p class="text-[8px] text-slate-800 font-bold truncate uppercase tracking-tighter">${pageObj.fileName}</p>
+                        </div>
+                    </div>
+                    <div class="px-2 py-1.5 bg-white flex justify-between items-center">
+                        <span class="text-[9px] font-black text-slate-400">PÁGINA ${pageObj.pageIndex + 1}</span>
+                        <svg class="w-3 h-3 text-slate-200 group-hover:text-indigo-300 transition-colors" fill="currentColor" viewBox="0 0 24 24"><path d="M7 10h2v2H7v-2zm0 4h2v2H7v-2zm4-4h2v2h-2v-2zm0 4h2v2h-2v-2zm4-4h2v2h-2v-2zm0 4h2v2h-2v-2z"/></svg>
+                    </div>
+                `;
+                pageGrid.appendChild(card);
+            });
+
+            updateStats();
+        }
+
+        window.removePage = (id) => {
+            pageSequence = pageSequence.filter(p => p.id !== id);
+            renderGrid();
+        };
+
+        function updateStats() {
+            statPageCount.textContent = pageSequence.length;
+            statFileCount.textContent = sourceFilesCount;
+        }
+
+        clearBtn.addEventListener('click', () => {
+            pageSequence = [];
+            sourceFilesCount = 0;
+            renderGrid();
+        });
+
+        mergeBtn.addEventListener('click', async () => {
+            if (pageSequence.length === 0) return;
+            setLoading(true);
+            try {
+                const finalPdf = await PDFLib.PDFDocument.create();
+                const cache = new Map();
+                for (const item of pageSequence) {
+                    let sourceDoc;
+                    if (cache.has(item.sourcePdfBytes)) {
+                        sourceDoc = cache.get(item.sourcePdfBytes);
+                    } else {
+                        // IMPORTANTE: .slice(0) aqui evita o erro "detached ArrayBuffer"
+                        // pdf-lib pode consumir o buffer, então passamos uma cópia
+                        sourceDoc = await PDFLib.PDFDocument.load(item.sourcePdfBytes.slice(0));
+                        cache.set(item.sourcePdfBytes, sourceDoc);
+                    }
+                    const [copiedPage] = await finalPdf.copyPages(sourceDoc, [item.pageIndex]);
+                    finalPdf.addPage(copiedPage);
+                }
+                const pdfBytes = await finalPdf.save();
+                downloadPdf(pdfBytes);
+                showToast('Documento exportado com sucesso!', 'bg-emerald-500 text-white shadow-lg shadow-emerald-100');
+            } catch (err) {
+                console.error(err);
+                showToast('Ocorreu um erro ao processar. Certifique-se de que o PDF não está protegido.', 'bg-rose-600 text-white');
+            } finally {
+                setLoading(false);
+            }
+        });
+
+        function downloadPdf(bytes) {
+            const blob = new Blob([bytes], { type: 'application/pdf' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `pdf_pro_${Date.now()}.pdf`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function showToast(msg, classes) {
+            statusMsg.textContent = msg;
+            statusMsg.className = `fixed bottom-6 left-1/2 -translate-x-1/2 px-6 py-3 rounded-xl shadow-2xl text-[10px] font-bold z-50 ${classes} transition-all duration-300`;
+            statusMsg.classList.remove('hidden');
+            setTimeout(() => statusMsg.classList.add('hidden'), 3500);
+        }
+
+        function setLoading(isLoading) {
+            const btnText = document.getElementById('btnText');
+            const loader = document.getElementById('loader');
+            mergeBtn.disabled = isLoading;
+            if (isLoading) {
+                btnText.textContent = 'A processar...';
+                loader.classList.remove('hidden');
+                mergeBtn.classList.add('opacity-80');
+            } else {
+                btnText.textContent = 'Exportar PDF';
+                loader.classList.add('hidden');
+                mergeBtn.classList.remove('opacity-80');
+            }
+        }
+    </script>
+</body>
+</html>
